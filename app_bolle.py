@@ -19,6 +19,7 @@ I file caricati vengono salvati in ./archivio_bolle/ e indicizzati in bolle.db
 import asyncio
 import os
 import sqlite3
+import sys
 import threading
 from pathlib import Path
 
@@ -46,9 +47,10 @@ ARCHIVIO.mkdir(exist_ok=True)
 _con = _apri_db()
 try:
     if not lista_utenti(_con):
+        comando = r"cli\cerca_bolle.exe" if getattr(sys, "frozen", False) else "python cerca_bolle.py"
         raise SystemExit(
             "Nessun utente configurato. Crea il primo con:\n"
-            "    python cerca_bolle.py utente aggiungi <nome>\n"
+            f"    {comando} utente aggiungi <nome>\n"
             "poi riavvia il server."
         )
 finally:

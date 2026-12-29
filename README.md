@@ -31,6 +31,10 @@ vedi `bolle_java/README.md`.
   pip install pytesseract pillow pymupdf fastapi uvicorn python-multipart
   ```
 
+Nel pacchetto precompilato `bolle.db` e `archivio_bolle/` stanno nella cartella
+principale, accanto a `web/` e `cli/`, da qualunque cartella si avviino gli
+eseguibili.
+
 Su Windows, se accanto all'eseguibile c'è la cartella `tesseract/` (pacchetto
 precompilato) si usa sempre quella, anche se sul PC è installato un altro
 Tesseract. Altrimenti lo script usa quello nel `PATH` o cerca automaticamente

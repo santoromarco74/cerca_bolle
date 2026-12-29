@@ -92,7 +92,9 @@ jobs:
 
           $logOut = Join-Path $env:RUNNER_TEMP "server.out.log"
           $logErr = Join-Path $env:RUNNER_TEMP "server.err.log"
-          $proc = Start-Process -FilePath ".\web\ArchivioBolleWeb.exe" -PassThru -NoNewWindow `
+          # Avviato con cartella di lavoro web\, come con un doppio clic: deve
+          # trovare l'utente creato nella cartella principale.
+          $proc = Start-Process -FilePath ".\web\ArchivioBolleWeb.exe" -WorkingDirectory ".\web" -PassThru -NoNewWindow `
                   -RedirectStandardOutput $logOut -RedirectStandardError $logErr
           try {
             $cred = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("collaudo:provaprova1"))
@@ -120,7 +122,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "collaudo OCR del server fallito" }
 
             # OCR tramite la CLI impacchettata, che ha la sua copia di Tesseract
-            $out = & ".\cli\cerca_bolle.exe" indicizza (Join-Path $prove "bolla_cli.tif") | Out-String
+            # Lanciata da un'altra cartella con un percorso relativo
+            $cli = (Resolve-Path ".\cli\cerca_bolle.exe").Path
+            Push-Location $prove
+            $out = & $cli indicizza "bolla_cli.tif" | Out-String
+            Pop-Location
             Write-Host $out
             if ($LASTEXITCODE -ne 0 -or $out -notmatch "bolla 003383 del 21/01/2026, 1 pag\., 3 righe articolo") {
               throw "collaudo OCR della CLI fallito"
@@ -128,6 +134,12 @@ jobs:
             $out = & ".\cli\cerca_bolle.exe" cerca tostapane | Out-String
             Write-Host $out
             if ($out -notmatch "art\. 220145") { throw "la CLI non ritrova l'articolo appena indicizzato" }
+
+            # I due exe devono aver usato un solo archivio, nella cartella principale
+            if (-not (Test-Path "archivio_bolle\bolla_web.tif")) { throw "il file caricato non è in archivio_bolle della cartella principale" }
+            foreach ($p in "web\bolle.db", "cli\bolle.db", "web\archivio_bolle") {
+              if (Test-Path $p) { throw "dati scritti fuori dalla cartella principale: $p" }
+            }
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
             Wait-Process -Id $proc.Id -Timeout 15 -ErrorAction SilentlyContinue
