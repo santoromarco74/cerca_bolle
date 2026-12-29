@@ -77,13 +77,15 @@ jobs:
           python "..\..\.github\collaudo_ocr.py" genera $prove
           if ($LASTEXITCODE -ne 0) { throw "generazione delle bolle di prova fallita" }
 
-          # Da qui in poi il Tesseract del runner va nascosto: l'app preferisce
-          # quello nel PATH, e il collaudo passerebbe anche se la copia inclusa
-          # nel pacchetto fosse rotta.
-          Rename-Item "C:\Program Files\Tesseract-OCR" "Tesseract-OCR.nascosto"
-          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'tesseract.exe')) }) -join ';'
-          Remove-Item Env:TESSDATA_PREFIX -ErrorAction SilentlyContinue
-          if (Get-Command tesseract -ErrorAction SilentlyContinue) { throw "il Tesseract di sistema è ancora visibile" }
+          # Simula il PC di un collega con un altro Tesseract senza italiano: resta
+          # nel PATH e in TESSDATA_PREFIX. Se l'app lo usasse al posto della copia
+          # inclusa nel pacchetto, l'OCR del collaudo fallirebbe.
+          $sistema = "C:\Program Files\Tesseract-OCR"
+          Remove-Item "$sistema\tessdata\ita.traineddata"
+          $env:PATH = "$sistema;$env:PATH"
+          $env:TESSDATA_PREFIX = "$sistema\tessdata"
+          $lingue = & "$sistema\tesseract.exe" --list-langs 2>&1 | Out-String
+          if ($lingue -match "\bita\b") { throw "il Tesseract di sistema ha ancora l'italiano: $lingue" }
 
           $utenti = & ".\cli\cerca_bolle.exe" utente lista
           if ($utenti -notcontains "collaudo") { throw "cerca_bolle.exe non vede l'utente di prova: $utenti" }
