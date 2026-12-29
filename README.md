@@ -31,7 +31,9 @@ vedi `bolle_java/README.md`.
   pip install pytesseract pillow pymupdf fastapi uvicorn python-multipart
   ```
 
-Su Windows nativo (PowerShell, non WSL2), lo script cerca automaticamente
+Su Windows, se accanto all'eseguibile c'è la cartella `tesseract/` (pacchetto
+precompilato) si usa sempre quella, anche se sul PC è installato un altro
+Tesseract. Altrimenti lo script usa quello nel `PATH` o cerca automaticamente
 `tesseract.exe` nei percorsi di installazione tipici
 (`C:\Program Files\Tesseract-OCR`, variante x86, `%LOCALAPPDATA%\...`); se non
 lo trova si ferma con un messaggio chiaro invece di un traceback.

@@ -29,10 +29,9 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 # --- Rilevamento Tesseract su Windows -------------------------------------
 # pytesseract e' solo un wrapper: serve tesseract.exe installato.
-# Se non e' nel PATH, lo cerchiamo nei percorsi di installazione tipici,
-# più una cartella "tesseract" portatile accanto all'eseguibile — così
-# quando l'app è impacchettata (PyInstaller) con Tesseract incluso, i
-# colleghi non devono installare nulla a parte.
+# La cartella "tesseract" accanto all'eseguibile (pacchetto PyInstaller) ha la
+# precedenza su tutto: un Tesseract già presente sul PC potrebbe non avere
+# l'italiano. Senza pacchetto si usa quello nel PATH o nei percorsi tipici.
 def _cartella_pacchetto() -> Path:
     if getattr(sys, "frozen", False):
         # PyInstaller: _MEIPASS con --onefile, altrimenti la cartella del .exe
@@ -40,9 +39,16 @@ def _cartella_pacchetto() -> Path:
     return Path(__file__).resolve().parent
 
 def _rileva_tesseract():
-    if os.name == "nt" and not _shutil.which("tesseract"):
+    if os.name != "nt":
+        return
+    incluso = _cartella_pacchetto() / "tesseract" / "tesseract.exe"
+    if incluso.is_file():
+        pytesseract.pytesseract.tesseract_cmd = str(incluso)
+        # una vecchia installazione può averlo lasciato puntato ai propri dati
+        os.environ.pop("TESSDATA_PREFIX", None)
+        return
+    if not _shutil.which("tesseract"):
         candidati = [
-            str(_cartella_pacchetto() / "tesseract" / "tesseract.exe"),
             r"C:\Program Files\Tesseract-OCR\tesseract.exe",
             r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
             os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe"),
