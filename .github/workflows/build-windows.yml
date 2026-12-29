@@ -11,6 +11,7 @@ on:
       - "bolle_core.py"
       - "requirements.txt"
       - ".github/workflows/build-windows.yml"
+      - ".github/collaudo_ocr.py"
 
 jobs:
   build:
@@ -56,7 +57,7 @@ jobs:
           Copy-Item -Recurse -Force "C:\Program Files\Tesseract-OCR" "$out\cli\tesseract"
           Copy-Item "README.md" "$out\README.md"
 
-      - name: Collaudo reale del pacchetto (crea utente + avvia il server)
+      - name: Collaudo reale del pacchetto (utente, server, OCR con Tesseract incluso)
         shell: pwsh
         timeout-minutes: 8
         run: |
@@ -70,10 +71,27 @@ jobs:
           # attesa per sempre. L'utente di prova si crea quindi dal codice.
           python -c "import sys; sys.path.insert(0, '../..'); import bolle_core as bc; con = bc.apri_db(); bc.crea_utente(con, 'collaudo', 'provaprova1'); con.close()"
           if ($LASTEXITCODE -ne 0) { throw "creazione dell'utente di prova fallita" }
+
+          $prove = Join-Path $env:RUNNER_TEMP "bolle_prova"
+          New-Item -ItemType Directory -Force -Path $prove | Out-Null
+          python "..\..\.github\collaudo_ocr.py" genera $prove
+          if ($LASTEXITCODE -ne 0) { throw "generazione delle bolle di prova fallita" }
+
+          # Da qui in poi il Tesseract del runner va nascosto: l'app preferisce
+          # quello nel PATH, e il collaudo passerebbe anche se la copia inclusa
+          # nel pacchetto fosse rotta.
+          Rename-Item "C:\Program Files\Tesseract-OCR" "Tesseract-OCR.nascosto"
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'tesseract.exe')) }) -join ';'
+          Remove-Item Env:TESSDATA_PREFIX -ErrorAction SilentlyContinue
+          if (Get-Command tesseract -ErrorAction SilentlyContinue) { throw "il Tesseract di sistema è ancora visibile" }
+
           $utenti = & ".\cli\cerca_bolle.exe" utente lista
           if ($utenti -notcontains "collaudo") { throw "cerca_bolle.exe non vede l'utente di prova: $utenti" }
 
-          $proc = Start-Process -FilePath ".\web\ArchivioBolleWeb.exe" -PassThru -WindowStyle Hidden
+          $logOut = Join-Path $env:RUNNER_TEMP "server.out.log"
+          $logErr = Join-Path $env:RUNNER_TEMP "server.err.log"
+          $proc = Start-Process -FilePath ".\web\ArchivioBolleWeb.exe" -PassThru -NoNewWindow `
+                  -RedirectStandardOutput $logOut -RedirectStandardError $logErr
           try {
             $cred = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("collaudo:provaprova1"))
             $ok = $false
@@ -94,8 +112,25 @@ jobs:
               if ($_.Exception.Response.StatusCode.value__ -eq 401) { $senzaCred = $true }
             }
             if (-not $senzaCred) { throw "l'endpoint ha risposto anche senza credenziali: autenticazione non attiva" }
+
+            # OCR tramite il server impacchettato
+            python "..\..\.github\collaudo_ocr.py" web $prove
+            if ($LASTEXITCODE -ne 0) { throw "collaudo OCR del server fallito" }
+
+            # OCR tramite la CLI impacchettata, che ha la sua copia di Tesseract
+            $out = & ".\cli\cerca_bolle.exe" indicizza (Join-Path $prove "bolla_cli.tif") | Out-String
+            Write-Host $out
+            if ($LASTEXITCODE -ne 0 -or $out -notmatch "bolla 003383 del 21/01/2026, 1 pag\., 3 righe articolo") {
+              throw "collaudo OCR della CLI fallito"
+            }
+            $out = & ".\cli\cerca_bolle.exe" cerca tostapane | Out-String
+            Write-Host $out
+            if ($out -notmatch "art\. 220145") { throw "la CLI non ritrova l'articolo appena indicizzato" }
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Wait-Process -Id $proc.Id -Timeout 15 -ErrorAction SilentlyContinue
+            Write-Host "--- log del server ---"
+            Get-Content $logOut, $logErr -ErrorAction SilentlyContinue
           }
 
           Remove-Item "bolle.db" -Force
