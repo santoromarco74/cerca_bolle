@@ -38,6 +38,23 @@ def _cartella_pacchetto() -> Path:
         return Path(getattr(sys, "_MEIPASS", None) or sys.executable).parent
     return Path(__file__).resolve().parent
 
+# --- Cartella dei dati nel pacchetto ----------------------------------------
+# web\ e cli\ sono affiancate: i dati stanno nella cartella che le contiene,
+# così i due exe vedono lo stesso archivio da qualunque cartella li si avvii.
+# Si cambia cartella, invece di rendere assoluti i percorsi, perché bolle.db
+# registra i file come "archivio_bolle\..." e l'archivio resta spostabile.
+def _cartella_dati(cartella_exe: Path) -> Path:
+    return cartella_exe.parent if cartella_exe.name.lower() in ("web", "cli") else cartella_exe
+
+CARTELLA_AVVIO = None
+if getattr(sys, "frozen", False):
+    CARTELLA_AVVIO = Path.cwd()
+    os.chdir(_cartella_dati(_cartella_pacchetto()))
+
+def percorso_utente(percorso: str) -> Path:
+    """Un percorso scritto dall'utente, relativo alla cartella da cui ha lanciato il comando."""
+    return CARTELLA_AVVIO / percorso if CARTELLA_AVVIO else Path(percorso)
+
 def _rileva_tesseract():
     if os.name != "nt":
         return

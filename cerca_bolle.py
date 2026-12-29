@@ -26,6 +26,7 @@ from bolle_core import (
     elimina_utente,
     indicizza_file,
     lista_utenti,
+    percorso_utente,
     trigrammi,
     trova_file,
 )
@@ -36,7 +37,7 @@ def indicizza(percorsi: list[str]):
     con = apri_db()
     files = []
     for p in percorsi:
-        files += trova_file(Path(p))
+        files += trova_file(percorso_utente(p))
 
     for f in files:
         print(f"  OCR: {f.name} ...", end=" ", flush=True)
